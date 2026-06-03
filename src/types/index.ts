@@ -1,4 +1,3 @@
-// src/types/index.ts
 export interface User {
   id: number
   username: string
@@ -22,7 +21,7 @@ export interface Event {
 export interface Booking {
   bookingId: number
   userId: number
-  username: String
+  username: string
   email: string
   eventId: number
   eventName: string
@@ -32,6 +31,7 @@ export interface Booking {
   status: string
   bookingDate: string
   isCancellable: boolean 
+  checkedIn: boolean
 }
 
 export interface AuthResponse {
@@ -58,14 +58,12 @@ export interface JwtPayload {
 export interface PageResponse<T> {
   content: T[]
   
-  // Legacy fields (make them optional)
   totalPages?: number
   totalElements?: number
   number?: number
   first?: boolean
   last?: boolean
   
-  // New Spring Boot PagedModel fields
   page?: {
     size: number
     totalElements: number

@@ -12,8 +12,10 @@ import type { Event } from '@/types'
 import { getAttendeesForEvent } from '@/api/bookingApi'
 import type { Booking } from '@/types'
 import { API_BASE } from '@/api/axiosInstance'
+import { Scanner } from '@yudiel/react-qr-scanner'
 import { 
   Ticket, 
+  CheckCircle2,
   BarChart3, 
   IndianRupee, 
   Users, 
@@ -27,7 +29,8 @@ import {
   Calendar,
   CreditCard,
   AlertTriangle,
-  Download
+  Download,
+  QrCode
 } from 'lucide-react'
 
 const inputClass =
@@ -70,7 +73,24 @@ function AdminPage() {
   const [eventToDelete, setEventToDelete] = useState<number | null>(null)
   
   const [imageFile, setImageFile] = useState<File | null>(null)
-  const [activeTab, setActiveTab] = useState<'create' | 'events'>('events')
+  const [activeTab, setActiveTab] = useState<'create' | 'events' | 'scan'>('events')
+  const [scanError, setScanError] = useState<string | null>(null)
+
+  const handleScan = (detectedCodes: any[]) => {
+  if (detectedCodes && detectedCodes.length > 0) {
+    const scannedText = detectedCodes[0].rawValue
+    try {
+      if (scannedText.includes('/verify/')) {
+        const parts = scannedText.split('/verify/')
+        navigate(`/verify/${parts[1]}`) // Push to the verify result page
+      } else {
+        setScanError('Invalid QR Code.')
+      }
+    } catch (err) {
+      setScanError('Failed to read QR code.')
+    }
+  }
+}
 
   const isAdmin = role === 'ROLE_ADMIN' || role === 'ROLE_ORGANIZER'
 
@@ -257,18 +277,20 @@ function AdminPage() {
         </div>
 
         {/* ── Tabs ── */}
-        <div className="flex gap-2 p-1.5 bg-muted/50 rounded-2xl mb-8 w-fit border border-border/50 backdrop-blur-sm">
-          {(['events', 'create'] as const).map(tab => (
+        <div className="flex gap-2 p-1.5 bg-muted/50 rounded-2xl mb-8 w-fit border border-border/50 backdrop-blur-sm overflow-x-auto">
+          {(['events', 'create', 'scan'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ${
+              className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 whitespace-nowrap ${
                 activeTab === tab
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground hover:bg-muted'
               }`}
             >
-              {tab === 'events' ? `All Events (${totalEvents})` : editingEvent ? `Editing: ${editingEvent.eventName}` : 'Create New Event'}
+              {tab === 'events' ? `All Events (${totalEvents})` 
+                : tab === 'create' ? (editingEvent ? `Editing: ${editingEvent.eventName}` : 'Create New Event')
+                : 'Scan Tickets'}
             </button>
           ))}
         </div>
@@ -500,6 +522,51 @@ function AdminPage() {
         )}
       </div>
 
+      {/* ── Scanner Interface ── */}
+        {activeTab === 'scan' && (
+          <div className="flex flex-col items-center animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="w-full max-w-md bg-card border border-border rounded-[1.5rem] shadow-sm p-8 text-center">
+              
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center text-primary mx-auto mb-4">
+                <QrCode className="w-8 h-8" />
+              </div>
+              <h2 className="text-2xl font-bold text-foreground tracking-tight mb-1">Scan Attendee Ticket</h2>
+              <p className="text-sm font-medium text-muted-foreground mb-8">
+                Point your camera at the QR code to verify entry.
+              </p>
+
+              <div className="rounded-2xl overflow-hidden border-2 border-primary/20 aspect-square relative bg-black shadow-inner">
+                <Scanner
+                  onScan={handleScan}
+                  onError={(err) => console.error(err)}
+                  constraints={{ facingMode: 'environment' }}
+                />
+              </div>
+
+              {scanError && (
+                <div className="mt-6 p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-700 text-left animate-in fade-in zoom-in-95">
+                  <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-bold">Scan Failed</p>
+                    <p className="text-sm font-medium opacity-90">{scanError}</p>
+                  </div>
+                </div>
+              )}
+
+              {scanError && (
+                <Button 
+                  variant="outline" 
+                  className="w-full mt-4 rounded-xl py-6 font-bold" 
+                  onClick={() => setScanError(null)}
+                >
+                  Clear Error & Scan Again
+                </Button>
+              )}
+              
+            </div>
+          </div>
+        )}
+
       {/* ── Attendees Modal ── */}
       {viewingAttendeesEventId && (
         <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -541,6 +608,7 @@ function AdminPage() {
                           <th className="px-5 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Attendee Name</th>
                           <th className="px-5 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Email Address</th>
                           <th className="px-5 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Booking Status</th>
+                          <th className="px-5 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Check-in</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/40">
@@ -560,6 +628,17 @@ function AdminPage() {
                               }`}>
                                 {attendee.status}
                               </span>
+                            </td>
+                            <td className="px-5 py-4">
+                              {attendee.checkedIn ? (
+                                <span className="text-emerald-600 font-bold flex items-center gap-1">
+                                  <CheckCircle2 className="w-4 h-4" /> Arrived
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground font-medium">
+                                  Not Yet Arrived
+                                </span>
+                              )}
                             </td>
                           </tr>
                         ))}
